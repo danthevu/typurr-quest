@@ -3,7 +3,7 @@
 // Run: node build.mjs
 import { readFileSync, writeFileSync } from 'node:fs';
 
-const ORDER = ['data', 'corpus', 'keys', 'textgen', 'save', 'audio', 'sprites', 'bg', 'game', 'battle', 'stats', 'main'];
+const ORDER = ['data', 'corpus', 'keys', 'textgen', 'save', 'audio', 'sprites', 'bg', 'game', 'battle', 'stats', 'saves', 'main'];
 let out = '// Built by build.mjs from src/. Edit the files in src/, then run: node build.mjs\n(function () {\n\'use strict\';\n';
 for (const name of ORDER) {
   const src = readFileSync(new URL(`./src/${name}.js`, import.meta.url), 'utf8')

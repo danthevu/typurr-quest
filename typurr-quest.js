@@ -380,12 +380,49 @@ function freshState(name, breed) {
   };
 }
 
+// Checks a save object and fills in anything missing. Returns null if it is not a save.
+function normalizeState(s) {
+  if (!s || typeof s !== 'object' || s.version !== 1) return null;
+  if (!s.cat || typeof s.cat.name !== 'string' || !BREEDS[s.cat.breed]) return null;
+  if (!s.keys || !s.keys.stats || !Number.isInteger(s.keys.unlocked)) return null;
+  const base = freshState(s.cat.name, s.cat.breed);
+  const out = { ...base, ...s };
+  out.cat = { ...base.cat, ...s.cat };
+  out.inventory = { ...base.inventory, ...(s.inventory || {}) };
+  out.hats = Array.isArray(s.hats) ? s.hats.filter(h => HATS[h]) : [];
+  if (out.cat.hat && !out.hats.includes(out.cat.hat)) out.cat.hat = null;
+  out.keys = { unlocked: Math.min(26, Math.max(START_KEYS, s.keys.unlocked)), stats: { ...base.keys.stats, ...s.keys.stats } };
+  out.zones = { ...base.zones };
+  for (const z of ZONES) if (s.zones && s.zones[z.id]) out.zones[z.id] = { ...base.zones[z.id], ...s.zones[z.id] };
+  out.history = Array.isArray(s.history) ? s.history : [];
+  out.totals = { ...base.totals, ...(s.totals || {}) };
+  out.settings = { ...base.settings, ...(s.settings || {}) };
+  return out;
+}
+
 function loadState() {
+  try { return normalizeState(JSON.parse(localStorage.getItem(KEY))); } catch { return null; }
+}
+
+const CODE_PREFIX = 'TYPURR1:';
+
+function exportCode(state) {
+  const bytes = new TextEncoder().encode(JSON.stringify(state));
+  let bin = '';
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return CODE_PREFIX + btoa(bin);
+}
+
+// Accepts a save code or raw save JSON. Returns a checked save or null.
+function parseSave(text) {
   try {
-    const s = JSON.parse(localStorage.getItem(KEY));
-    if (!s || s.version !== 1) return null;
-    for (const z of ZONES) if (!s.zones[z.id]) s.zones[z.id] = { kills: 0, bossBeaten: false };
-    return s;
+    text = String(text).trim();
+    let json = text;
+    if (text.startsWith(CODE_PREFIX)) {
+      const bin = atob(text.slice(CODE_PREFIX.length).replace(/\s+/g, ''));
+      json = new TextDecoder().decode(Uint8Array.from(bin, c => c.charCodeAt(0)));
+    }
+    return normalizeState(JSON.parse(json));
   } catch { return null; }
 }
 
@@ -1464,7 +1501,88 @@ function renderStats(app, keyboardHtml) {
 }
 
 
+// ---- saves.js ----
+// Save manager: export to a file or a copyable code, import from either.
+
+
+
+
+function summary(s) {
+  const cleared = ZONES.filter(z => s.zones[z.id]?.bossBeaten).length;
+  return `<b>${esc(s.cat.name)}</b>, level ${s.cat.level} ${esc(BREEDS[s.cat.breed].name)}, ${s.keys.unlocked}/26 keys, ${cleared}/${ZONES.length} zones cleared`;
+}
+
+function download(s) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(s, null, 1)], { type: 'application/json' }));
+  const day = new Date().toISOString().slice(0, 10);
+  a.download = `typurr-quest-${s.cat.name.replace(/[^a-z0-9]+/gi, '-').toLowerCase() || 'save'}-${day}.json`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+
+async function copyText(text, ta) {
+  try { await navigator.clipboard.writeText(text); return true; } catch { /* fall back below */ }
+  try { ta.focus(); ta.select(); return document.execCommand('copy'); } catch { return false; }
+}
+
+function confirmImport(data, back) {
+  const cur = G.state;
+  modal(`<h2>Load this save?</h2>
+    <p>${summary(data)}</p>
+    ${cur ? `<p>This replaces ${summary(cur)} in this browser. Export it first if you want to keep it.</p>` : ''}
+    <div class="row" style="justify-content:center">
+      <button class="btn pink" id="sv-yes">Load save</button>
+      <button class="btn plain" id="sv-no">Cancel</button></div>`);
+  $('#sv-yes').onclick = () => {
+    G.state = data; G.hp = null; heal(); save(); setSound(data.settings.sound);
+    sfx.meow(); go('map'); toast(`Welcome back, ${esc(data.cat.name)}!`);
+  };
+  $('#sv-no').onclick = back;
+}
+
+function openSaveManager() {
+  const s = G.state;
+  const code = s ? exportCode(s) : '';
+  modal(`<h2>Save files</h2>
+    <p class="muted" style="font-size:15px">Each browser and each copy of the game (website, offline file) keeps its own save. Export here and import there to move your cat.</p>
+    ${s ? `<div style="text-align:left;margin:12px 0">
+      <h3>Export</h3>
+      <p style="margin:0 0 8px;font-size:15px">${summary(s)}</p>
+      <div class="row"><button class="btn mint small" id="sv-dl">Download save file</button><button class="btn small" id="sv-copy">Copy save code</button></div>
+      <textarea id="sv-code" readonly rows="2" class="codebox">${code}</textarea></div>` : ''}
+    <div style="text-align:left;margin:12px 0">
+      <h3>Import</h3>
+      <div class="row"><label class="btn small mint">Choose save file<input type="file" id="sv-file" accept=".json,application/json,text/plain" hidden></label></div>
+      <p style="margin:10px 0 4px;font-size:15px">Or paste a save code:</p>
+      <textarea id="sv-paste" rows="2" class="codebox" placeholder="TYPURR1:..."></textarea>
+      <div class="row" style="margin-top:6px"><button class="btn small" id="sv-load">Load code</button><span id="sv-err" style="color:var(--red);font-size:15px"></span></div>
+    </div>
+    <button class="btn plain" id="sv-close">Close</button>`);
+  const fail = msg => { $('#sv-err').textContent = msg; sfx.error(); };
+  if (s) {
+    $('#sv-dl').onclick = () => { download(s); toast('Save file downloaded'); };
+    $('#sv-copy').onclick = async () => toast(await copyText(code, $('#sv-code')) ? 'Save code copied' : 'Could not copy. Select the code and copy it by hand.');
+    $('#sv-code').onclick = e => e.target.select();
+  }
+  $('#sv-file').onchange = async e => {
+    const f = e.target.files[0];
+    if (!f) return;
+    const data = parseSave(await f.text());
+    if (!data) { fail('That file is not a Typurr Quest save.'); return; }
+    confirmImport(data, openSaveManager);
+  };
+  $('#sv-load').onclick = () => {
+    const data = parseSave($('#sv-paste').value);
+    if (!data) { fail($('#sv-paste').value.trim() ? 'That code is not a valid save. Check it was copied in full.' : 'Paste a save code first.'); return; }
+    confirmImport(data, openSaveManager);
+  };
+  $('#sv-close').onclick = closeModal;
+}
+
+
 // ---- main.js ----
+
 
 
 
@@ -1524,6 +1642,7 @@ G.screens.title = () => {
     <div class="row" style="justify-content:center">
       ${has ? `<button class="btn mint" id="continue">Continue as ${esc(G.state.cat.name)}</button>` : ''}
       <button class="btn ${has ? 'plain' : 'pink'}" id="new">New adventure</button>
+      <button class="btn plain" id="saves">${has ? 'Import / export save' : 'Import a save'}</button>
     </div>
     <div class="panel" style="max-width:640px;margin:30px auto 0;text-align:left">
       <h3>How it works</h3>
@@ -1534,6 +1653,7 @@ G.screens.title = () => {
   </div>`;
   placeSprites($('#app'));
   if (has) $('#continue').onclick = () => { sfx.meow(); go('map'); };
+  $('#saves').onclick = openSaveManager;
   $('#new').onclick = () => {
     if (has) {
       modal(`<h2>Start over?</h2><p>This replaces ${esc(G.state.cat.name)} and all saved progress.</p>
@@ -1703,25 +1823,14 @@ G.screens.settings = () => {
     <div class="setting"><div><b>Always include capitals</b><p>Normally they start in the Dog Park.</p></div><input type="checkbox" id="s-caps" ${st.caps ? 'checked' : ''}></div>
     <div class="setting"><div><b>Always include punctuation</b><p>Normally it starts on Bath Day.</p></div><input type="checkbox" id="s-punct" ${st.punct ? 'checked' : ''}></div>
     <div class="setting"><div><b>Always include numbers</b><p>Normally they start in the Laser Dimension.</p></div><input type="checkbox" id="s-nums" ${st.nums ? 'checked' : ''}></div>
-    <div class="setting"><div><b>Back up progress</b><p>Download your save, or load one from a file.</p></div>
-      <div class="row"><button class="btn small plain" id="exp">Download</button><label class="btn small plain">Load<input type="file" id="imp" accept=".json,application/json" hidden></label></div></div>
+    <div class="setting"><div><b>Save files</b><p>Export your cat to a file or a code, or import one from another browser or copy of the game.</p></div>
+      <button class="btn small mint" id="saves">Import / export</button></div>
     <div class="setting"><div><b>Reset everything</b><p>Deletes your cat and all progress in this browser.</p></div><button class="btn small pink" id="reset">Reset</button></div>
   </div>`;
   $('#s-sound').onchange = e => { st.sound = e.target.checked; setSound(st.sound); save(); renderHud(); };
   $('#s-target').oninput = e => { st.targetWpm = +e.target.value; $('#tv').textContent = st.targetWpm; save(); };
   for (const k of ['caps', 'punct', 'nums']) $(`#s-${k}`).onchange = e => { st[k] = e.target.checked; save(); };
-  $('#exp').onclick = () => {
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([JSON.stringify(s)], { type: 'application/json' }));
-    a.download = `typurr-quest-${s.cat.name}.json`; a.click();
-  };
-  $('#imp').onchange = async e => {
-    try {
-      const data = JSON.parse(await e.target.files[0].text());
-      if (data.version !== 1 || !data.cat) throw new Error('bad');
-      G.state = data; heal(); save(); setSound(data.settings.sound); toast('Save loaded'); go('map');
-    } catch { toast('That file is not a Typurr Quest save'); }
-  };
+  $('#saves').onclick = openSaveManager;
   $('#reset').onclick = () => {
     modal(`<h2>Reset everything?</h2><p>${esc(s.cat.name)} and all progress will be gone for good.</p>
       <div class="row" style="justify-content:center"><button class="btn pink" id="yes">Delete my save</button><button class="btn plain" id="no">Cancel</button></div>`);

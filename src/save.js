@@ -1,5 +1,5 @@
 import { newKeyStats, START_KEYS } from './keys.js';
-import { ZONES } from './data.js';
+import { ZONES, BREEDS, HATS } from './data.js';
 
 const KEY = 'typurr-quest-save-v1';
 
@@ -20,12 +20,49 @@ export function freshState(name, breed) {
   };
 }
 
+// Checks a save object and fills in anything missing. Returns null if it is not a save.
+export function normalizeState(s) {
+  if (!s || typeof s !== 'object' || s.version !== 1) return null;
+  if (!s.cat || typeof s.cat.name !== 'string' || !BREEDS[s.cat.breed]) return null;
+  if (!s.keys || !s.keys.stats || !Number.isInteger(s.keys.unlocked)) return null;
+  const base = freshState(s.cat.name, s.cat.breed);
+  const out = { ...base, ...s };
+  out.cat = { ...base.cat, ...s.cat };
+  out.inventory = { ...base.inventory, ...(s.inventory || {}) };
+  out.hats = Array.isArray(s.hats) ? s.hats.filter(h => HATS[h]) : [];
+  if (out.cat.hat && !out.hats.includes(out.cat.hat)) out.cat.hat = null;
+  out.keys = { unlocked: Math.min(26, Math.max(START_KEYS, s.keys.unlocked)), stats: { ...base.keys.stats, ...s.keys.stats } };
+  out.zones = { ...base.zones };
+  for (const z of ZONES) if (s.zones && s.zones[z.id]) out.zones[z.id] = { ...base.zones[z.id], ...s.zones[z.id] };
+  out.history = Array.isArray(s.history) ? s.history : [];
+  out.totals = { ...base.totals, ...(s.totals || {}) };
+  out.settings = { ...base.settings, ...(s.settings || {}) };
+  return out;
+}
+
 export function loadState() {
+  try { return normalizeState(JSON.parse(localStorage.getItem(KEY))); } catch { return null; }
+}
+
+const CODE_PREFIX = 'TYPURR1:';
+
+export function exportCode(state) {
+  const bytes = new TextEncoder().encode(JSON.stringify(state));
+  let bin = '';
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return CODE_PREFIX + btoa(bin);
+}
+
+// Accepts a save code or raw save JSON. Returns a checked save or null.
+export function parseSave(text) {
   try {
-    const s = JSON.parse(localStorage.getItem(KEY));
-    if (!s || s.version !== 1) return null;
-    for (const z of ZONES) if (!s.zones[z.id]) s.zones[z.id] = { kills: 0, bossBeaten: false };
-    return s;
+    text = String(text).trim();
+    let json = text;
+    if (text.startsWith(CODE_PREFIX)) {
+      const bin = atob(text.slice(CODE_PREFIX.length).replace(/\s+/g, ''));
+      json = new TextDecoder().decode(Uint8Array.from(bin, c => c.charCodeAt(0)));
+    }
+    return normalizeState(JSON.parse(json));
   } catch { return null; }
 }
 

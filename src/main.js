@@ -4,6 +4,7 @@ import { loadState, freshState, clearState } from './save.js';
 import { LETTER_ORDER, keyWpm, confidence, focusKey } from './keys.js';
 import { startBattle, bossReady } from './battle.js';
 import { renderStats } from './stats.js';
+import { openSaveManager } from './saves.js';
 import { sfx, setSound } from './audio.js';
 
 G.onSoundToggle = () => {
@@ -58,6 +59,7 @@ G.screens.title = () => {
     <div class="row" style="justify-content:center">
       ${has ? `<button class="btn mint" id="continue">Continue as ${esc(G.state.cat.name)}</button>` : ''}
       <button class="btn ${has ? 'plain' : 'pink'}" id="new">New adventure</button>
+      <button class="btn plain" id="saves">${has ? 'Import / export save' : 'Import a save'}</button>
     </div>
     <div class="panel" style="max-width:640px;margin:30px auto 0;text-align:left">
       <h3>How it works</h3>
@@ -68,6 +70,7 @@ G.screens.title = () => {
   </div>`;
   placeSprites($('#app'));
   if (has) $('#continue').onclick = () => { sfx.meow(); go('map'); };
+  $('#saves').onclick = openSaveManager;
   $('#new').onclick = () => {
     if (has) {
       modal(`<h2>Start over?</h2><p>This replaces ${esc(G.state.cat.name)} and all saved progress.</p>
@@ -237,25 +240,14 @@ G.screens.settings = () => {
     <div class="setting"><div><b>Always include capitals</b><p>Normally they start in the Dog Park.</p></div><input type="checkbox" id="s-caps" ${st.caps ? 'checked' : ''}></div>
     <div class="setting"><div><b>Always include punctuation</b><p>Normally it starts on Bath Day.</p></div><input type="checkbox" id="s-punct" ${st.punct ? 'checked' : ''}></div>
     <div class="setting"><div><b>Always include numbers</b><p>Normally they start in the Laser Dimension.</p></div><input type="checkbox" id="s-nums" ${st.nums ? 'checked' : ''}></div>
-    <div class="setting"><div><b>Back up progress</b><p>Download your save, or load one from a file.</p></div>
-      <div class="row"><button class="btn small plain" id="exp">Download</button><label class="btn small plain">Load<input type="file" id="imp" accept=".json,application/json" hidden></label></div></div>
+    <div class="setting"><div><b>Save files</b><p>Export your cat to a file or a code, or import one from another browser or copy of the game.</p></div>
+      <button class="btn small mint" id="saves">Import / export</button></div>
     <div class="setting"><div><b>Reset everything</b><p>Deletes your cat and all progress in this browser.</p></div><button class="btn small pink" id="reset">Reset</button></div>
   </div>`;
   $('#s-sound').onchange = e => { st.sound = e.target.checked; setSound(st.sound); save(); renderHud(); };
   $('#s-target').oninput = e => { st.targetWpm = +e.target.value; $('#tv').textContent = st.targetWpm; save(); };
   for (const k of ['caps', 'punct', 'nums']) $(`#s-${k}`).onchange = e => { st[k] = e.target.checked; save(); };
-  $('#exp').onclick = () => {
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([JSON.stringify(s)], { type: 'application/json' }));
-    a.download = `typurr-quest-${s.cat.name}.json`; a.click();
-  };
-  $('#imp').onchange = async e => {
-    try {
-      const data = JSON.parse(await e.target.files[0].text());
-      if (data.version !== 1 || !data.cat) throw new Error('bad');
-      G.state = data; heal(); save(); setSound(data.settings.sound); toast('Save loaded'); go('map');
-    } catch { toast('That file is not a Typurr Quest save'); }
-  };
+  $('#saves').onclick = openSaveManager;
   $('#reset').onclick = () => {
     modal(`<h2>Reset everything?</h2><p>${esc(s.cat.name)} and all progress will be gone for good.</p>
       <div class="row" style="justify-content:center"><button class="btn pink" id="yes">Delete my save</button><button class="btn plain" id="no">Cancel</button></div>`);
