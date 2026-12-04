@@ -20,7 +20,7 @@ const CAT = [
   '..oolloooolloo..',
 ];
 
-const HATS = {
+const HAT_ART = {
   party: ['.......yy.......', '.......pp.......', '......pccp......', '......pppp......', '.....cccccc.....', '.....pppppp.....', '....cccccccc....', '....pppppppp....', '...pppppppppp...'],
   bow: ['', '', '', '', '', '', '...........p.p..', '...........ppp..', '...........p.p..'],
   beanie: ['', '.......ww.......', '.......ww.......', '.....cccccc.....', '....cccccccc....', '...cccccccccc...', '...cccccccccc...', '...wwwwwwwwww...', '...wwwwwwwwww...'],
@@ -290,9 +290,9 @@ export function catCanvas(palette, hat, scale = 4, flip = false) {
     const ctx = base.getContext('2d');
     paint(ctx, CAT, palette, 1, 7);
     let full = base;
-    if (hat && HATS[hat]) {
+    if (hat && HAT_ART[hat]) {
       const hc = document.createElement('canvas'); hc.width = 18; hc.height = 24;
-      paint(hc.getContext('2d'), pad(HATS[hat], 16), HAT_PAL, 1, 2);
+      paint(hc.getContext('2d'), pad(HAT_ART[hat], 16), HAT_PAL, 1, 2);
       const ho = outline(hc, OUTLINE);
       full = document.createElement('canvas'); full.width = 18; full.height = 24;
       const f = full.getContext('2d'); f.drawImage(base, 0, 0); f.drawImage(ho, 0, 0);
@@ -309,7 +309,7 @@ export function enemyCanvas(spriteId, palOverride = {}, scale = 4, crown = false
     const base = document.createElement('canvas'); base.width = 18; base.height = 18;
     const ctx = base.getContext('2d');
     paint(ctx, pad(def.rows, 16), { ...def.pal, ...palOverride }, 1, 1);
-    if (crown) paint(ctx, pad(HATS.crown.slice(4), 16), HAT_PAL, 1, 0);
+    if (crown) paint(ctx, pad(HAT_ART.crown.slice(4), 16), HAT_PAL, 1, 0);
     const done = def.outline === false ? base : outline(base, OUTLINE);
     cache.set(key, scaleUp(done, scale, false));
   }
@@ -320,7 +320,7 @@ export function hatCanvas(hat, scale = 4) {
   const key = `hat|${hat}|${scale}`;
   if (!cache.has(key)) {
     const c = document.createElement('canvas'); c.width = 18; c.height = 11;
-    paint(c.getContext('2d'), pad(HATS[hat], 16), HAT_PAL, 1, 1);
+    paint(c.getContext('2d'), pad(HAT_ART[hat], 16), HAT_PAL, 1, 1);
     cache.set(key, scaleUp(outline(c, OUTLINE), scale, false));
   }
   return cloneCanvas(cache.get(key));

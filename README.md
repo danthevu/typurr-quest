@@ -8,12 +8,14 @@ A cozy pixel-art cat RPG that teaches touch typing.
 - **Stats.** Per-key speeds, a keyboard heatmap and a speed chart.
 - Progress is saved in your browser (localStorage). Sound effects are synthesized and can be toggled.
 
-## Run locally
+## Play offline
 
-It is a static site with no build step. Serve the folder with any static server, for example:
+Download the repo (Code > Download ZIP), unzip it, and double-click `index.html`. No server needed.
+
+## Editing
+
+The source is in `src/`. The page loads the bundled `typurr-quest.js`, so after changing anything in `src/` run:
 
 ```
-python3 -m http.server 8000
+node build.mjs
 ```
-
-then open http://localhost:8000.
